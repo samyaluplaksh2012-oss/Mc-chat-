@@ -4,6 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MC CHAT • Class Portal</title>
+
+<!-- Cache-Buster & Median Auto-Update -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<script>
+  const WEB_VERSION = "2.2"; // Bump to "2.1", "2.2", etc. on future updates
+  if (localStorage.getItem("mc_web_ver") !== WEB_VERSION) {
+      localStorage.setItem("mc_web_ver", WEB_VERSION);
+      if (window.median && median.webview) {
+          median.webview.clearCache();
+      }
+      location.reload(true);
+  }
+</script>
+
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   a[href*="netlify.com"] { display: none !important; }
@@ -61,7 +77,7 @@
   .sys-msg { align-self: center; font-size: 11px; color: var(--text-muted); background: var(--bg-elevated); padding: 4px 12px; border-radius: 99px; }
   .msg { max-width: 82%; background: var(--bg-card); border: 1px solid var(--border); padding: 10px 13px; border-radius: 16px; position: relative; }
   .msg.me { align-self: flex-end; background: #1e2235; border-color: rgba(99,102,241,0.35); }
-  .msg.imp { background: var(--imp-bg); border: 1.5px solid var(--imp-border); box-shadow: 0 0 15px rgba(245,158,11,0.15); }
+  .msg.imp { background: var(--imp-bg); border: 1.5px solid var(--imp-border); }
   .msg-header { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
   .avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; overflow: hidden; }
   .sender { font-size: 12px; font-weight: 600; color: #a5b4fc; }
@@ -101,6 +117,12 @@
 </style>
 </head>
 <body oncontextmenu="return false;">
+
+<!-- DM NOTIFICATION TOAST BANNER -->
+<div id="dm-toast" style="display:none; position:fixed; top:14px; left:50%; transform:translateX(-50%); width:90%; max-width:400px; background:#1e293b; color:#fff; border-left:4px solid #22c55e; padding:12px 16px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,0.4); z-index:99999; font-family:sans-serif;">
+    <div style="font-size:12px; color:#22c55e; font-weight:bold;">New Direct Message</div>
+    <div id="dm-toast-text" style="font-size:14px; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+</div>
 
 <!-- 1. DUAL-GATE LOGIN SCREEN -->
 <div id="auth-screen">
@@ -142,7 +164,7 @@
     <div class="tab active" onclick="switchTab('chat', this)">💬 Chat</div>
     <div class="tab" onclick="switchTab('announce', this)">📢 Notice</div>
     <div class="tab" onclick="switchTab('memories', this)">🖼️ Memories</div>
-    <div class="tab" onclick="switchTab('dms', this)">✉️ DMs</div>
+    <div class="tab" id="dm-tab-btn" onclick="switchTab('dms', this)">✉️ DMs</div>
     <div class="tab" onclick="switchTab('voice', this)">🎙️ Voice</div>
     <div class="tab" onclick="switchTab('members', this)">👥 List</div>
     <div class="tab" onclick="switchTab('profile', this)">⚙️ Profile</div>
@@ -196,7 +218,7 @@
     </div>
   </div>
 
-    <!-- DISCORD-STYLE VOICE LOUNGE PANEL -->
+  <!-- DISCORD-STYLE VOICE LOUNGE PANEL -->
   <div id="panel-voice" class="panel">
     <div class="scroll-area voice-room">
       <div class="card">
@@ -212,7 +234,6 @@
       </div>
     </div>
   </div>
-
 
   <!-- MEMBERS LIST PANEL -->
   <div id="panel-members" class="panel">
@@ -241,23 +262,20 @@
         <button class="btn btn-sm" onclick="changeMyPassword()">Update Personal Password</button>
       </div>
 
-      
- 
-
       <!-- ADMIN ONLY SECTION (MANUAL 91 ACCOUNT CREATOR) -->
       <div class="card" id="admin-panel" style="display:none; border-color: var(--danger);">
         <h3 style="color:#f87171; margin-bottom:6px;">🛡️ Admin Control Center</h3>
         <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Create or update any student account manually (Locked display name + custom password).</p>
-        
-         <div class="card">
-        <h3 style="margin-bottom:8px;">Shared Class Gate Password</h3>
-        <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Any logged-in student can update the login gate password.</p>
-        <div class="field">
-          <input type="text" id="new-gate-pass" placeholder="Enter new Class Gate Password">
+
+        <div class="card">
+          <h3 style="margin-bottom:8px;">Shared Class Gate Password</h3>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">Only Admin can update the login gate password.</p>
+          <div class="field">
+            <input type="text" id="new-gate-pass" placeholder="Enter new Class Gate Password">
+          </div>
+          <button class="btn btn-sm" onclick="updateGatePassword()">Update Class Gate Password</button>
         </div>
-        <button class="btn btn-sm" onclick="updateGatePassword()">Update Class Gate Password</button>
-      </div> 
-        
+
         <div class="field">
           <label>1. Login Username (ID)</label>
           <input type="text" id="adm-new-user" placeholder="e.g., aryan01 (no spaces)">
@@ -284,14 +302,13 @@
 <input type="file" id="doc-input" accept=".pdf,.doc,.docx,.txt,.zip,.ppt,.pptx,.xls,.xlsx" hidden onchange="uploadDocument(this)">
 
 <!-- FIREBASE SDK -->
-  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
-
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
 <script>
   // ==========================================
-  // 1. PASTE YOUR FIREBASE CONFIG HERE
+  // 1. FIREBASE CONFIG
   // ==========================================
   const firebaseConfig = {
     apiKey: "AIzaSyDlxAHwJp89dZepzhUUMa429FUiI5rC-1k",
@@ -314,7 +331,6 @@
   let mediaRecorder = null;
   let audioChunks = [];
 
-  // Heavy Hindi/English abusive words blocked; mild words like "kutta" allowed
   const BANNED_WORDS = ["madarchod", "bhenchod", "bhosdike", "chutiya", "gandu", "randi", "harami", "fuck", "bitch", "asshole"];
   function filterProfanity(text) {
     let clean = text;
@@ -325,7 +341,6 @@
     return clean;
   }
 
-  // Ensure default admin & gate password exist on first run
   db.ref("config").once("value", snap => {
     if (!snap.exists()) {
       db.ref("config").set({ gatePassword: "CLASS2026" });
@@ -373,7 +388,6 @@
     initAppUI();
   }
 
-  // Heartbeat & 4-Minute Inactivity / App Close Auto-Logout
   setInterval(() => {
     if (!currentUser) return;
     const saved = JSON.parse(localStorage.getItem("mc_session") || "{}");
@@ -386,7 +400,6 @@
     db.ref("users/" + currentUser.username).update({ online: true, lastActive: Date.now() });
   }, 15000);
 
-  // Check on page reload if user closed app for > 4 minutes
   window.addEventListener("load", async () => {
     const saved = JSON.parse(localStorage.getItem("mc_session") || "null");
     if (saved && saved.username) {
@@ -419,6 +432,84 @@
   }
 
   // ==========================================
+  // DM NOTIFICATIONS
+  // ==========================================
+  // ==========================================
+  // DM NOTIFICATIONS (WITH SENDER TRACKING)
+  // ==========================================
+  let unreadDms = {};
+
+  function openDmFromToast(senderUser) {
+    document.getElementById("dm-toast").style.display = "none";
+    const dmTab = document.getElementById("dm-tab-btn");
+    switchTab("dms", dmTab);
+    const dmSelect = document.getElementById("dm-target");
+    dmSelect.value = senderUser;
+    loadDMThread();
+  }
+
+  function refreshDmDropdownBadges() {
+    const dmSelect = document.getElementById("dm-target");
+    if (!dmSelect) return;
+    Array.from(dmSelect.options).forEach(opt => {
+      if (!opt.value) return;
+      const baseText = opt.text.replace(/^🔴\s*/, "");
+      opt.text = unreadDms[opt.value] ? `🔴 ${baseText}` : baseText;
+    });
+  }
+
+  function showDmBanner(senderUser, senderName, text) {
+    unreadDms[senderUser] = true;
+    refreshDmDropdownBadges();
+
+    const toast = document.getElementById("dm-toast");
+    document.getElementById("dm-toast-text").textContent = senderName + ": " + text;
+    toast.onclick = () => openDmFromToast(senderUser);
+    toast.style.display = "block";
+
+    const dmBtn = document.getElementById("dm-tab-btn");
+    if (dmBtn && !dmBtn.innerHTML.includes("🔴")) dmBtn.innerHTML += " 🔴";
+
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+    } catch (e) {}
+
+    clearTimeout(window.toastTimer);
+    window.toastTimer = setTimeout(() => { toast.style.display = "none"; }, 5000);
+  }
+
+  function startDmNotifications(myUsername) {
+    const attachedRooms = {};
+
+    function watchRoom(chatSnap) {
+      const roomKey = chatSnap.key;
+      if (attachedRooms[roomKey] || !roomKey.split("__").includes(myUsername)) return;
+      attachedRooms[roomKey] = true;
+
+      let initialLoaded = false;
+      chatSnap.ref.once("value", () => { initialLoaded = true; });
+
+      chatSnap.ref.limitToLast(1).on("child_added", (msgSnap) => {
+        if (!initialLoaded) return;
+        const msg = msgSnap.val();
+        if (msg && msg.sender !== myUsername) {
+          showDmBanner(msg.sender, msg.senderName || msg.sender, msg.text || "Sent media");
+        }
+      });
+    }
+
+    db.ref("dms").on("child_added", watchRoom);
+    db.ref("dms").on("child_changed", watchRoom);
+  }
+
+
+
+  // ==========================================
   // 4. UI & REALTIME LISTENERS
   // ==========================================
   function initAppUI() {
@@ -432,6 +523,7 @@
     listenChannel("announcements", "announce-messages");
     listenUsers();
     listenVoiceChannel();
+    startDmNotifications(currentUser.username);
   }
 
   function switchTab(tabName, el) {
@@ -439,6 +531,9 @@
     document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
     el.classList.add("active");
     document.getElementById("panel-" + tabName).classList.add("active");
+    if (tabName === "dms") {
+      el.innerHTML = "✉️ DMs";
+    }
   }
 
   function formatTime(ts) {
@@ -449,24 +544,25 @@
     const box = document.getElementById(containerId);
     const memGrid = document.getElementById("memories-grid");
 
-    db.ref("messages/" + channel).limitToLast(150).on("value", snap => {
-      box.innerHTML = "";
-      if (channel === "general") memGrid.innerHTML = "";
+    db.ref("messages/" + channel).limitToLast(30).on("value", snap => {
+      let chatHtml = "";
+      let memHtml = "";
 
       snap.forEach(child => {
         const id = child.key;
         const m = child.val();
 
         if (m.type === "system") {
-          box.innerHTML += `<div class="sys-msg">${m.text} • ${formatTime(m.time)}</div>`;
+          chatHtml += `<div class="sys-msg">${m.text} • ${formatTime(m.time)}</div>`;
           return;
         }
 
-        // Populate Memories Tab automatically for images/videos
         if (channel === "general" && (m.mediaType === "image" || m.mediaType === "video")) {
-          memGrid.innerHTML += `
+          memHtml += `
             <div class="mem-item">
-              ${m.mediaType === "image" ? `<img src="${m.mediaData}">` : `<video src="${m.mediaData}" muted></video>`}
+              ${m.mediaType === "image"
+                ? `<img src="${m.mediaData}" loading="lazy">`
+                : `<video src="${m.mediaData}" preload="none" muted></video>`}
               <div class="media-shield"></div>
             </div>`;
         }
@@ -476,16 +572,16 @@
         let mediaHTML = "";
 
         if (m.mediaType === "image") {
-          mediaHTML = `<div class="protected-media"><img src="${m.mediaData}"><div class="media-shield"></div></div>`;
+          mediaHTML = `<div class="protected-media"><img src="${m.mediaData}" loading="lazy"><div class="media-shield"></div></div>`;
         } else if (m.mediaType === "video") {
-          mediaHTML = `<div class="protected-media"><video src="${m.mediaData}" controls controlsList="nodownload"></video></div>`;
+          mediaHTML = `<div class="protected-media"><video src="${m.mediaData}" preload="none" controls controlsList="nodownload"></video></div>`;
         } else if (m.mediaType === "audio") {
-          mediaHTML = `<audio controls controlsList="nodownload" src="${m.mediaData}" style="width:100%; margin-top:6px; height:34px;"></audio>`;
+          mediaHTML = `<audio controls controlsList="nodownload" preload="none" src="${m.mediaData}" style="width:100%; margin-top:6px; height:34px;"></audio>`;
         } else if (m.mediaType === "file") {
           mediaHTML = `<div class="file-card"><span>📄 ${m.fileName}</span><a href="${m.mediaData}" download="${m.fileName}" class="btn btn-sm">Download</a></div>`;
         }
 
-        box.innerHTML += `
+        chatHtml += `
           <div class="msg ${isMe ? 'me' : ''} ${m.important ? 'imp' : ''}">
             <div class="msg-header">
               <div class="avatar">${m.avatar ? `<img src="${m.avatar}" style="width:100%;height:100%;object-fit:cover;">` : m.senderName[0]}</div>
@@ -506,6 +602,9 @@
             </div>
           </div>`;
       });
+
+      box.innerHTML = chatHtml;
+      if (channel === "general") memGrid.innerHTML = memHtml;
       box.scrollTop = box.scrollHeight;
     });
   }
@@ -647,20 +746,27 @@
     const target = document.getElementById("dm-target").value;
     const box = document.getElementById("dm-messages");
     if (!target) return;
+    delete unreadDms[target];
+refreshDmDropdownBadges();
+if (Object.keys(unreadDms).length === 0) {
+  document.getElementById("dm-tab-btn").innerHTML = "✉️ DMs";
+}
+
     const roomId = getDMId(currentUser.username, target);
     db.ref("dms/" + roomId).off();
-    db.ref("dms/" + roomId).on("value", snap => {
-      box.innerHTML = "";
+    db.ref("dms/" + roomId).limitToLast(40).on("value", snap => {
+      let dmHtml = "";
       snap.forEach(c => {
         const m = c.val();
         const isMe = m.sender === currentUser.username;
-        box.innerHTML += `
+        dmHtml += `
           <div class="msg ${isMe ? 'me' : ''}">
             <div class="sender">${m.senderName}</div>
             <div class="msg-body">${m.text}</div>
             <div class="msg-footer"><span>${formatTime(m.time)}</span></div>
           </div>`;
       });
+      box.innerHTML = dmHtml;
       box.scrollTop = box.scrollHeight;
     });
   }
@@ -687,10 +793,10 @@
       const listEl = document.getElementById("members-list");
       const dmSelect = document.getElementById("dm-target");
       const credBox = document.getElementById("admin-credentials-box");
-      listEl.innerHTML = "";
-      credBox.innerHTML = "";
+      let listHtml = "";
+      let credHtml = "";
       const currentTarget = dmSelect.value;
-      dmSelect.innerHTML = `<option value="">Select classmate to message privately...</option>`;
+      let dmOptions = `<option value="">Select classmate to message privately...</option>`;
 
       snap.forEach(c => {
         const u = c.val();
@@ -698,17 +804,17 @@
         const isAlive = u.online && (Date.now() - u.lastActive < 4 * 60 * 1000);
         if (isAlive) online++;
 
-        listEl.innerHTML += `
+        listHtml += `
           <div class="member-row">
             <div><span class="dot ${isAlive ? 'on' : 'off'}"></span><strong>${u.name}</strong> <small style="color:var(--text-muted)">(@${u.username})</small></div>
             <span style="font-size:11px; color:${isAlive ? 'var(--success)' : 'var(--text-muted)'}">${isAlive ? 'Online' : 'Offline'}</span>
           </div>`;
 
         if (u.username !== currentUser.username) {
-          dmSelect.innerHTML += `<option value="${u.username}">${u.name} (${isAlive ? 'Online' : 'Offline'})</option>`;
+          dmOptions += `<option value="${u.username}">${u.name} (${isAlive ? 'Online' : 'Offline'})</option>`;
         }
 
-        credBox.innerHTML += `
+        credHtml += `
           <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
             <div>
               <strong>${u.name}</strong> (@${u.username})<br>
@@ -721,7 +827,11 @@
           </div>`;
       });
 
+      listEl.innerHTML = listHtml;
+      credBox.innerHTML = credHtml;
+      dmSelect.innerHTML = dmOptions;
       dmSelect.value = currentTarget;
+      refreshDmDropdownBadges();
       document.getElementById("online-counter").innerText = `${online}/${total} Online`;
       document.getElementById("member-stats-title").innerText = `Class Roster (${online} Online / ${total} Total Accounts)`;
       document.getElementById("admin-acc-count").innerText = total;
@@ -748,15 +858,13 @@
   }
 
   function updateGatePassword() {
-  if (currentUser.role !== "admin") return alert("Only Admin can change the Class Gate Password!");
-  const g = document.getElementById("new-gate-pass").value.trim();
-  if (g.length < 4) return alert("Gate password too short.");
-  db.ref("config").update({ gatePassword: g });
-  alert("Class Gate Password updated by Admin!");
-}
+    if (currentUser.role !== "admin") return alert("Only Admin can change the Class Gate Password!");
+    const g = document.getElementById("new-gate-pass").value.trim();
+    if (g.length < 4) return alert("Gate password too short.");
+    db.ref("config").update({ gatePassword: g });
+    alert("Class Gate Password updated by Admin!");
+  }
 
-
-  // Manual Account Creation / Edit / Delete
   function createManualAccount() {
     const username = document.getElementById("adm-new-user").value.trim().toLowerCase().replace(/\s+/g, "");
     const name = document.getElementById("adm-new-name").value.trim();
@@ -797,127 +905,123 @@
   }
 
   // ==========================================
+  // 9. PERMANENT LIVE VOICE CHANNEL (PEERJS)
   // ==========================================
-// 9. PERMANENT LIVE VOICE CHANNEL (PEERJS)
-// ==========================================
-let peerInstance = null;
-let localVoiceStream = null;
-let activeCalls = {};
-let isMicMuted = false;
+  let peerInstance = null;
+  let localVoiceStream = null;
+  let activeCalls = {};
+  let isMicMuted = false;
 
-function attachRemoteAudio(peerId, stream) {
-  let audioEl = document.getElementById("audio-" + peerId);
-  if (!audioEl) {
-    audioEl = document.createElement("audio");
-    audioEl.id = "audio-" + peerId;
-    audioEl.autoplay = true;
-    document.getElementById("vc-audio-streams").appendChild(audioEl);
+  function attachRemoteAudio(peerId, stream) {
+    let audioEl = document.getElementById("audio-" + peerId);
+    if (!audioEl) {
+      audioEl = document.createElement("audio");
+      audioEl.id = "audio-" + peerId;
+      audioEl.autoplay = true;
+      document.getElementById("vc-audio-streams").appendChild(audioEl);
+    }
+    audioEl.srcObject = stream;
   }
-  audioEl.srcObject = stream;
-}
 
-async function toggleVoiceChannel() {
-  const btn = document.getElementById("vc-toggle-btn");
-  const muteBtn = document.getElementById("vc-mute-btn");
+  async function toggleVoiceChannel() {
+    const btn = document.getElementById("vc-toggle-btn");
+    const muteBtn = document.getElementById("vc-mute-btn");
 
-  if (!inVoiceChannel) {
-    try {
-      btn.innerText = "Connecting...";
-      localVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    if (!inVoiceChannel) {
+      try {
+        btn.innerText = "Connecting...";
+        localVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
 
-      // Unique Peer ID per session so reconnects never collide
-      const myPeerId = "mc_" + currentUser.username + "_" + Math.floor(1000 + Math.random() * 9000);
-      peerInstance = new Peer(myPeerId);
+        const myPeerId = "mc_" + currentUser.username + "_" + Math.floor(1000 + Math.random() * 9000);
+        peerInstance = new Peer(myPeerId);
 
-      peerInstance.on("open", async (id) => {
-        inVoiceChannel = true;
-        isMicMuted = false;
+        peerInstance.on("open", async (id) => {
+          inVoiceChannel = true;
+          isMicMuted = false;
 
-        // Fetch classmates already inside the voice room and call each one
-        const snap = await db.ref("voiceChannel").once("value");
-        snap.forEach(c => {
-          const other = c.val();
-          if (other.peerId && other.peerId !== id) {
-            const call = peerInstance.call(other.peerId, localVoiceStream);
-            call.on("stream", remoteStream => attachRemoteAudio(other.peerId, remoteStream));
-            activeCalls[other.peerId] = call;
-          }
+          const snap = await db.ref("voiceChannel").once("value");
+          snap.forEach(c => {
+            const other = c.val();
+            if (other.peerId && other.peerId !== id) {
+              const call = peerInstance.call(other.peerId, localVoiceStream);
+              call.on("stream", remoteStream => attachRemoteAudio(other.peerId, remoteStream));
+              activeCalls[other.peerId] = call;
+            }
+          });
+
+          await db.ref("voiceChannel/" + currentUser.username).set({
+            name: currentUser.name,
+            peerId: id,
+            muted: false
+          });
+
+          btn.innerText = "Leave Voice Channel";
+          btn.classList.add("btn-danger");
+          muteBtn.style.display = "inline-block";
+          muteBtn.innerText = "🎙️ Mute Mic";
         });
 
-        await db.ref("voiceChannel/" + currentUser.username).set({
-          name: currentUser.name,
-          peerId: id,
-          muted: false
+        peerInstance.on("call", (call) => {
+          call.answer(localVoiceStream);
+          call.on("stream", remoteStream => attachRemoteAudio(call.peer, remoteStream));
+          activeCalls[call.peer] = call;
         });
 
-        btn.innerText = "Leave Voice Channel";
-        btn.classList.add("btn-danger");
-        muteBtn.style.display = "inline-block";
-        muteBtn.innerText = "🎙️ Mute Mic";
-      });
+        peerInstance.on("error", (err) => {
+          alert("Voice Connection Error: " + err.type);
+        });
+      } catch (err) {
+        btn.innerText = "Join Voice Channel";
+        alert("Microphone Error: " + err.message + "\n(Host on Firebase Hosting HTTPS so Android allows mic access)");
+      }
+    } else {
+      Object.values(activeCalls).forEach(call => call.close());
+      activeCalls = {};
+      if (localVoiceStream) {
+        localVoiceStream.getTracks().forEach(t => t.stop());
+        localVoiceStream = null;
+      }
+      if (peerInstance) {
+        peerInstance.destroy();
+        peerInstance = null;
+      }
+      document.getElementById("vc-audio-streams").innerHTML = "";
+      await db.ref("voiceChannel/" + currentUser.username).remove();
 
-      // Answer incoming voice calls from classmates who join after you
-      peerInstance.on("call", (call) => {
-        call.answer(localVoiceStream);
-        call.on("stream", remoteStream => attachRemoteAudio(call.peer, remoteStream));
-        activeCalls[call.peer] = call;
-      });
-
-      peerInstance.on("error", (err) => {
-        alert("Voice Connection Error: " + err.type);
-      });
-    } catch (err) {
+      inVoiceChannel = false;
       btn.innerText = "Join Voice Channel";
-      alert("Microphone Error: " + err.message + "\n(Host on Firebase Hosting HTTPS so Android allows mic access)");
+      btn.classList.remove("btn-danger");
+      muteBtn.style.display = "none";
     }
-  } else {
-    Object.values(activeCalls).forEach(call => call.close());
-    activeCalls = {};
-    if (localVoiceStream) {
-      localVoiceStream.getTracks().forEach(t => t.stop());
-      localVoiceStream = null;
-    }
-    if (peerInstance) {
-      peerInstance.destroy();
-      peerInstance = null;
-    }
-    document.getElementById("vc-audio-streams").innerHTML = "";
-    await db.ref("voiceChannel/" + currentUser.username).remove();
-
-    inVoiceChannel = false;
-    btn.innerText = "Join Voice Channel";
-    btn.classList.remove("btn-danger");
-    muteBtn.style.display = "none";
   }
-}
 
-function toggleMuteMic() {
-  if (!localVoiceStream) return;
-  isMicMuted = !isMicMuted;
-  localVoiceStream.getAudioTracks().forEach(track => { track.enabled = !isMicMuted; });
-  db.ref("voiceChannel/" + currentUser.username).update({ muted: isMicMuted });
-  document.getElementById("vc-mute-btn").innerText = isMicMuted ? "🔇 Unmute Mic" : "🎙️ Mute Mic";
-}
+  function toggleMuteMic() {
+    if (!localVoiceStream) return;
+    isMicMuted = !isMicMuted;
+    localVoiceStream.getAudioTracks().forEach(track => { track.enabled = !isMicMuted; });
+    db.ref("voiceChannel/" + currentUser.username).update({ muted: isMicMuted });
+    document.getElementById("vc-mute-btn").innerText = isMicMuted ? "🔇 Unmute Mic" : "🎙️ Mute Mic";
+  }
 
-function listenVoiceChannel() {
-  db.ref("voiceChannel").on("value", snap => {
-    const box = document.getElementById("vc-members");
-    box.innerHTML = "<p style='font-size:12px; color:var(--text-muted); margin-bottom:8px;'>Connected in Voice:</p>";
-    snap.forEach(c => {
-      const m = c.val();
-      box.innerHTML += `
-        <div class="member-row">
-          <span>${m.muted ? '🔇' : '🎙️'} ${m.name}</span>
-          <span style="color:${m.muted ? '#f59e0b' : 'var(--success)'}; font-size:11px;">
-            ${m.muted ? 'Muted' : 'Live'}
-          </span>
-        </div>`;
+  function listenVoiceChannel() {
+    db.ref("voiceChannel").on("value", snap => {
+      const box = document.getElementById("vc-members");
+      let vcHtml = "<p style='font-size:12px; color:var(--text-muted); margin-bottom:8px;'>Connected in Voice:</p>";
+      snap.forEach(c => {
+        const m = c.val();
+        vcHtml += `
+          <div class="member-row">
+            <span>${m.muted ? '🔇' : '🎙️'} ${m.name}</span>
+            <span style="color:${m.muted ? '#f59e0b' : 'var(--success)'}; font-size:11px;">
+              ${m.muted ? 'Muted' : 'Live'}
+            </span>
+          </div>`;
+      });
+      box.innerHTML = vcHtml;
     });
-  });
-}
-
+  }
 </script>
-  <script>
+<script>
   setInterval(() => {
     document.querySelectorAll('div, a, iframe').forEach(el => {
       if ((el.innerText && el.innerText.includes('Powered by Netlify')) ||
