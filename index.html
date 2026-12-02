@@ -1068,12 +1068,13 @@
   }
 
   // ==========================================
-  // 10. VIDEOCALL VC LAUNCHER (EXTERNAL CHROME)
+    // ==========================================
+  // 10. VIDEOCALL VC LAUNCHER (UNLIMITED TIME)
   // ==========================================
   function joinVideoVC() {
     const displayName = encodeURIComponent((currentUser && currentUser.name) ? currentUser.name : "Student");
-    const baseUrl = window.location.href.split("#")[0].split("?")[0];
-    const vcUrl = `${baseUrl}?vc=1&user=${displayName}`;
+    const roomName = "MCCHAT_Class10_General_VC_91";
+    const vcUrl = `https://meet.ffmuc.net/${roomName}#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false&userInfo.displayName="${displayName}"`;
 
     if (window.median && median.window && median.window.open) {
       median.window.open(vcUrl, "external");
@@ -1081,6 +1082,7 @@
       window.open(vcUrl, "_blank");
     }
   }
+
 </script>
 </body>
 </html>
