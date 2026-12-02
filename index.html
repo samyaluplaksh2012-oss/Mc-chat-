@@ -5,20 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MC CHAT • Class Portal</title>
 
-<!-- Cache-Buster & Median Auto-Update -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
-<script>
-  const WEB_VERSION = "2.2"; // Bump to "2.1", "2.2", etc. on future updates
-  if (localStorage.getItem("mc_web_ver") !== WEB_VERSION) {
-      localStorage.setItem("mc_web_ver", WEB_VERSION);
-      if (window.median && median.webview) {
-          median.webview.clearCache();
-      }
-      location.reload(true);
-  }
-</script>
 
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -166,6 +155,7 @@
     <div class="tab" onclick="switchTab('memories', this)">🖼️ Memories</div>
     <div class="tab" id="dm-tab-btn" onclick="switchTab('dms', this)">✉️ DMs</div>
     <div class="tab" onclick="switchTab('voice', this)">🎙️ Voice</div>
+    <div class="tab" onclick="joinVideoVC()">📹 Videocall</div>
     <div class="tab" onclick="switchTab('members', this)">👥 List</div>
     <div class="tab" onclick="switchTab('profile', this)">⚙️ Profile</div>
   </div>
@@ -301,12 +291,23 @@
 <input type="file" id="media-input" accept="image/*,video/*" hidden onchange="uploadMedia(this)">
 <input type="file" id="doc-input" accept=".pdf,.doc,.docx,.txt,.zip,.ppt,.pptx,.xls,.xlsx" hidden onchange="uploadDocument(this)">
 
-<!-- FIREBASE SDK -->
+<!-- FIREBASE & PEERJS SDK -->
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
 <script>
+  // Safe storage wrapper so mobile HTML editors don't throw SecurityError
+  function saveSession(data) {
+    try { localStorage.setItem("mc_session", JSON.stringify(data)); } catch (e) {}
+  }
+  function getSession() {
+    try { return JSON.parse(localStorage.getItem("mc_session") || "null"); } catch (e) { return null; }
+  }
+  function clearSession() {
+    try { localStorage.removeItem("mc_session"); } catch (e) {}
+  }
+
   // ==========================================
   // 1. FIREBASE CONFIG
   // ==========================================
@@ -365,47 +366,54 @@
     const upass = document.getElementById("login-pass").value.trim();
     const errEl = document.getElementById("auth-err");
 
-    const gateSnap = await db.ref("config/gatePassword").once("value");
-    if (gateInput !== gateSnap.val()) {
-      errEl.innerText = "Wrong Class Gate Password!";
-      return;
+    errEl.innerText = "Checking...";
+    try {
+      const gateSnap = await db.ref("config/gatePassword").once("value");
+      if (gateInput !== gateSnap.val()) {
+        errEl.innerText = "Wrong Class Gate Password!";
+        return;
+      }
+
+      const userSnap = await db.ref("users/" + uname).once("value");
+      if (!userSnap.exists() || userSnap.val().password !== upass) {
+        errEl.innerText = "Invalid Student ID or Personal Password!";
+        return;
+      }
+
+      currentUser = userSnap.val();
+      saveSession({ username: uname, lastPing: Date.now() });
+
+      await db.ref("users/" + uname).update({ online: true, lastActive: Date.now() });
+      sendSystemNotice(`${currentUser.name} joined the chat`);
+
+      document.getElementById("auth-screen").style.display = "none";
+      document.getElementById("app").style.display = "flex";
+      errEl.innerText = "";
+      initAppUI();
+    } catch (e) {
+      errEl.innerText = "Connection error: " + e.message;
     }
-
-    const userSnap = await db.ref("users/" + uname).once("value");
-    if (!userSnap.exists() || userSnap.val().password !== upass) {
-      errEl.innerText = "Invalid Student ID or Personal Password!";
-      return;
-    }
-
-    currentUser = userSnap.val();
-    localStorage.setItem("mc_session", JSON.stringify({ username: uname, lastPing: Date.now() }));
-
-    await db.ref("users/" + uname).update({ online: true, lastActive: Date.now() });
-    sendSystemNotice(`${currentUser.name} joined the chat`);
-
-    document.getElementById("auth-screen").style.display = "none";
-    document.getElementById("app").style.display = "flex";
-    initAppUI();
   }
 
   setInterval(() => {
     if (!currentUser) return;
-    const saved = JSON.parse(localStorage.getItem("mc_session") || "{}");
+    const saved = getSession() || {};
     if (saved.lastPing && Date.now() - saved.lastPing > 4 * 60 * 1000) {
       logoutUser("auto-logged out (4 min inactive)");
       return;
     }
+    saved.username = currentUser.username;
     saved.lastPing = Date.now();
-    localStorage.setItem("mc_session", JSON.stringify(saved));
+    saveSession(saved);
     db.ref("users/" + currentUser.username).update({ online: true, lastActive: Date.now() });
   }, 15000);
 
   window.addEventListener("load", async () => {
-    const saved = JSON.parse(localStorage.getItem("mc_session") || "null");
+    const saved = getSession();
     if (saved && saved.username) {
       if (saved.lastPing && Date.now() - saved.lastPing > 4 * 60 * 1000) {
         await db.ref("users/" + saved.username).update({ online: false });
-        localStorage.removeItem("mc_session");
+        clearSession();
       } else {
         const snap = await db.ref("users/" + saved.username).once("value");
         if (snap.exists()) {
@@ -423,7 +431,7 @@
     await db.ref("users/" + currentUser.username).update({ online: false });
     await db.ref("voiceChannel/" + currentUser.username).remove();
     sendSystemNotice(`${currentUser.name} ${reason}`);
-    localStorage.removeItem("mc_session");
+    clearSession();
     location.reload();
   }
 
@@ -431,9 +439,6 @@
     db.ref("messages/general").push({ type: "system", text, time: Date.now() });
   }
 
-  // ==========================================
-  // DM NOTIFICATIONS
-  // ==========================================
   // ==========================================
   // DM NOTIFICATIONS (WITH SENDER TRACKING)
   // ==========================================
@@ -506,8 +511,6 @@
     db.ref("dms").on("child_added", watchRoom);
     db.ref("dms").on("child_changed", watchRoom);
   }
-
-
 
   // ==========================================
   // 4. UI & REALTIME LISTENERS
@@ -747,10 +750,10 @@
     const box = document.getElementById("dm-messages");
     if (!target) return;
     delete unreadDms[target];
-refreshDmDropdownBadges();
-if (Object.keys(unreadDms).length === 0) {
-  document.getElementById("dm-tab-btn").innerHTML = "✉️ DMs";
-}
+    refreshDmDropdownBadges();
+    if (Object.keys(unreadDms).length === 0) {
+      document.getElementById("dm-tab-btn").innerHTML = "✉️ DMs";
+    }
 
     const roomId = getDMId(currentUser.username, target);
     db.ref("dms/" + roomId).off();
@@ -972,7 +975,7 @@ if (Object.keys(unreadDms).length === 0) {
         });
       } catch (err) {
         btn.innerText = "Join Voice Channel";
-        alert("Microphone Error: " + err.message + "\n(Host on Firebase Hosting HTTPS so Android allows mic access)");
+        alert("Microphone Error: " + err.message);
       }
     } else {
       Object.values(activeCalls).forEach(call => call.close());
@@ -1020,17 +1023,21 @@ if (Object.keys(unreadDms).length === 0) {
       box.innerHTML = vcHtml;
     });
   }
-</script>
-<script>
-  setInterval(() => {
-    document.querySelectorAll('div, a, iframe').forEach(el => {
-      if ((el.innerText && el.innerText.includes('Powered by Netlify')) ||
-          (el.shadowRoot && el.shadowRoot.innerHTML.includes('Netlify'))) {
-        el.remove();
-      }
-    });
-  }, 500);
-</script>
 
+  // ==========================================
+  // 10. VIDEOCALL VC LAUNCHER (EXTERNAL CHROME)
+  // ==========================================
+  function joinVideoVC() {
+    const displayName = encodeURIComponent((currentUser && currentUser.name) ? currentUser.name : "Student");
+    const base = window.location.origin && window.location.origin !== "null" ? window.location.origin : "";
+    const vcUrl = `${base}/videocall.html?user=${displayName}`;
+
+    if (window.median && median.window && median.window.open) {
+      median.window.open(vcUrl, "external");
+    } else {
+      window.open(vcUrl, "_blank");
+    }
+  }
+</script>
 </body>
 </html>
