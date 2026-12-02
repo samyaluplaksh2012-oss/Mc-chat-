@@ -300,46 +300,10 @@
   // ==========================================
   // 0. SINGLE-FILE VIDEOCALL MODE (?vc=1)
   // ==========================================
-  (function checkVideoVCMode() {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get("vc") === "1") {
-      const vcUser = urlParams.get("user") || "Classmate";
-      document.body.innerHTML = `
-        <div style="background:#1e1f22; color:#fff; height:100dvh; display:flex; flex-direction:column;">
-          <div style="background:#2b2d31; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #111214;">
-            <span style="font-weight:bold; font-size:15px; color:#f2f3f5;">📹 MC CHAT — General Videocall</span>
-            <button onclick="window.close()" style="background:#da373c; color:#fff; border:none; padding:6px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Leave VC</button>
-          </div>
-          <div id="jitsi-meet" style="flex:1; width:100%;"></div>
-        </div>`;
-      const s = document.createElement("script");
-      s.src = "https://meet.ffmuc.net/external_api.js";
-      s.onload = () => {
-        const api = new JitsiMeetExternalAPI("meet.ffmuc.net", {
-          roomName: "MCCHAT_Class10_General_VC_91",
-          width: "100%",
-          height: "100%",
-          parentNode: document.getElementById("jitsi-meet"),
-          userInfo: { displayName: vcUser },
-          configOverwrite: {
-            startWithAudioMuted: false,
-            startWithVideoMuted: false,
-            prejoinPageEnabled: false,
-            disableDeepLinking: true,
-            resolution: 360
-          },
-          interfaceConfigOverwrite: {
-            TILE_VIEW_MAX_COLUMNS: 3,
-            TOOLBAR_BUTTONS: ["microphone", "camera", "tileview", "hangup"]
-          }
-        });
-        api.addEventListener("videoConferenceLeft", () => window.close());
-      };
-      document.head.appendChild(s);
-      throw new Error("VC_MODE_ACTIVE");
-    }
-  })();
-
+    // ==========================================
+  // 10. VIDEOCALL VC LAUNCHER (DIRECT CHROME)
+  // ==========================================
+  
   // Safe storage wrapper for mobile HTML editors
   function saveSession(data) {
     try { localStorage.setItem("mc_session", JSON.stringify(data)); } catch (e) {}
@@ -1071,10 +1035,12 @@
     // ==========================================
   // 10. VIDEOCALL VC LAUNCHER (UNLIMITED TIME)
   // ==========================================
+    // ==========================================
+  // 10. VIDEOCALL VC LAUNCHER (DIRECT CHROME)
+  // ==========================================
   function joinVideoVC() {
     const displayName = encodeURIComponent((currentUser && currentUser.name) ? currentUser.name : "Student");
-    const roomName = "MCCHAT_Class10_General_VC_91";
-    const vcUrl = `https://meet.ffmuc.net/${roomName}#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false&userInfo.displayName="${displayName}"`;
+    const vcUrl = `https://meet.ffmuc.net/MCCHAT_Class10_General_VC_91#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false&userInfo.displayName="${displayName}"`;
 
     if (window.median && median.window && median.window.open) {
       median.window.open(vcUrl, "external");
@@ -1082,6 +1048,7 @@
       window.open(vcUrl, "_blank");
     }
   }
+
 
 </script>
 </body>
